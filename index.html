@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kavishe Njia - Kifuatiliaji cha Njia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <style>
+        body { background-color: #020617; }
+        .glass-card { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(51, 65, 85, 0.45); }
+        #map { z-index: 0; }
+        .leaflet-control-attribution { font-size: 9px !important; }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen font-sans antialiased">
+
+    <header class="bg-slate-900/90 sticky top-0 z-[500] backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center gap-2">
+        <i class="fa-solid fa-route text-blue-500 text-lg"></i>
+        <div>
+            <h1 class="text-xs font-black tracking-wider text-white uppercase">Kavishe Njia</h1>
+            <p class="text-[9px] text-slate-400 font-medium">Rekodi njia, ifuatilie, na jua ukikosea</p>
+        </div>
+    </header>
+
+    <!-- MAP -->
+    <div id="map" class="w-full h-[55vh]"></div>
+
+    <!-- CONTROL PANEL -->
+    <main class="max-w-3xl mx-auto p-4 space-y-4">
+
+        <!-- STATUS BANNER -->
+        <div id="statusBanner" class="glass-card rounded-2xl p-4 flex items-center gap-3">
+            <div id="statusIcon" class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 text-lg">
+                <i class="fa-solid fa-circle-info"></i>
+            </div>
+            <div class="flex-1">
+                <p id="statusTitle" class="text-xs font-black text-white uppercase tracking-wide">Tayari</p>
+                <p id="statusDetail" class="text-[11px] text-slate-400">Bofya "Anza Kurekodi Njia" kuanza kuchora njia yako.</p>
+            </div>
+        </div>
+
+        <!-- RECORD CONTROLS -->
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+            <h3 class="text-[10px] font-black uppercase tracking-wide text-blue-400"><i class="fa-solid fa-pen mr-1"></i> Hatua ya 1: Rekodi Njia</h3>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="startRecordBtn" class="bg-blue-600 hover:bg-blue-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide">
+                    <i class="fa-solid fa-play mr-1"></i> Anza Kurekodi
+                </button>
+                <button id="stopRecordBtn" disabled class="bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed">
+                    <i class="fa-solid fa-stop mr-1"></i> Simama
+                </button>
+            </div>
+        </div>
+
+        <!-- SHOW ROUTE -->
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+            <h3 class="text-[10px] font-black uppercase tracking-wide text-emerald-400"><i class="fa-solid fa-map mr-1"></i> Hatua ya 2: Onyesha Njia Iliyorekodiwa</h3>
+            <button id="showRouteBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide">
+                <i class="fa-solid fa-eye mr-1"></i> Onyesha Njia (Mwanzo hadi Mwisho)
+            </button>
+        </div>
+
+        <!-- FOLLOW / DEVIATION DETECTION -->
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+            <h3 class="text-[10px] font-black uppercase tracking-wide text-orange-400"><i class="fa-solid fa-shoe-prints mr-1"></i> Hatua ya 3: Fuata Njia (Onya Ukikosea)</h3>
+
+            <div class="space-y-1">
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Umbali wa Onyo (mita) - ukizidi hapa utaonywa</label>
+                <input type="number" id="thresholdInput" value="30" min="5" max="500" class="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <button id="startFollowBtn" class="bg-orange-600 hover:bg-orange-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide">
+                    <i class="fa-solid fa-location-crosshairs mr-1"></i> Anza Kufuatilia
+                </button>
+                <button id="stopFollowBtn" disabled class="bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed">
+                    <i class="fa-solid fa-stop mr-1"></i> Simama
+                </button>
+            </div>
+        </div>
+
+        <p class="text-[10px] text-slate-500 text-center px-4 leading-relaxed">
+            <i class="fa-solid fa-circle-exclamation mr-1"></i>
+            Kumbuka: usahihi wa GPS hutegemea simu na mazingira (nje ya jengo ni bora zaidi). Kivinjari kitaomba ruhusa ya "Location" - lazima ukubali.
+        </p>
+    </main>
+
+    <!-- ALERT TOAST -->
+    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[600] text-white text-sm font-black px-6 py-4 rounded-2xl shadow-2xl border-2 max-w-sm text-center"></div>
+
+    <script>
+        // ================= MAP SETUP =================
+        // KINGA: kama Leaflet (L) haijapakiwa (mfano hakuna mtandao/CDN imezuiwa),
+        // onyesha ujumbe wazi badala ya kuvunjika kimya kimya.
+        if (typeof L === 'undefined') {
+            document.body.innerHTML = `
+                <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; text-align:center; color:#fca5a5; font-family:sans-serif;">
+                    <div>
+                        <p style="font-weight:900; font-size:16px; margin-bottom:8px;">Ramani (Leaflet) Imeshindikana Kupakia</p>
+                        <p style="font-size:13px; color:#cbd5e1;">Hakikisha una mtandao wa intaneti unaofanya kazi kisha ufungue upya ukurasa huu (refresh). Kama tatizo linaendelea, jaribu kivinjari kingine (Chrome/Firefox).</p>
+                    </div>
+                </div>`;
+            throw new Error("Leaflet haikupakia - angalia mtandao wa intaneti.");
+        }
+
+        const map = L.map('map').setView([-6.7924, 39.2083], 15); // default: Dar es Salaam, will re-center on first fix
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        let liveMarker = null;
+        let recordingPolyline = null;
+        let recordingCoords = [];
+        let recordWatchId = null;
+
+        let followWatchId = null;
+        let followMarker = null;
+        let followRoutePolyline = null;
+        let followStartMarker = null;
+        let followEndMarker = null;
+
+        const ROUTE_STORAGE_KEY = 'kavishe_njia_route_v1';
+
+        // ================= HELPERS =================
+        function toast(msg, type = "info") {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            let cls = "bg-slate-900 border-blue-500";
+            if (type === "success") cls = "bg-emerald-900 border-emerald-500";
+            if (type === "error") cls = "bg-red-900 border-red-500";
+            if (type === "warning") cls = "bg-orange-900 border-orange-500";
+            t.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-[600] text-white text-sm font-black px-6 py-4 rounded-2xl shadow-2xl border-2 max-w-sm text-center ${cls}`;
+            t.classList.remove('hidden');
+            clearTimeout(t._hideTimer);
+            t._hideTimer = setTimeout(() => t.classList.add('hidden'), 4000);
+        }
+
+        function setStatus(icon, title, detail, colorClass) {
+            document.getElementById('statusIcon').innerHTML = `<i class="fa-solid ${icon}"></i>`;
+            document.getElementById('statusIcon').className = `w-10 h-10 rounded-xl flex items-center justify-center text-lg ${colorClass}`;
+            document.getElementById('statusTitle').innerText = title;
+            document.getElementById('statusDetail').innerText = detail;
+        }
+
+        // Inatafsiri sababu halisi ya kushindwa kupata mahali (GPS) kwa lugha rahisi
+        function explainGeoError(err) {
+            if (!window.isSecureContext) {
+                return "Ukurasa huu haupo kwenye HTTPS (au localhost). Vivinjari vingi (hasa Chrome/Android) VINAKATAA kutoa ruhusa ya mahali (GPS) kwenye kurasa za file:// moja kwa moja. Suluhisho: pandisha (host) faili hii mahali penye HTTPS, mfano GitHub Pages au Netlify (bure), kisha fungua kiungo hicho.";
+            }
+            switch (err.code) {
+                case 1: // PERMISSION_DENIED
+                    return "Umekataa ruhusa ya 'Location'. Nenda kwenye Mipangilio ya kivinjari chako > Site Settings > Location, kisha ruhusu tovuti hii, au bofya alama ya 'lock/info' kwenye anwani ya juu na uwashe Location.";
+                case 2: // POSITION_UNAVAILABLE
+                    return "GPS ya simu haiwezi kupata ishara sasa hivi. Hakikisha 'Location/GPS' imewashwa kwenye Mipangilio ya simu (si tu kwenye kivinjari), na jaribu nje ya jengo.";
+                case 3: // TIMEOUT
+                    return "Imechukua muda mrefu kupata mahali. Jaribu tena, kwa kupendelea uwe nje ya jengo mahali penye anga wazi.";
+                default:
+                    return err.message || "Sababu haijulikani.";
+            }
+        }
+
+        function haversineDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371000; // radius ya dunia kwa mita
+            const toRad = (d) => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat/2) ** 2 +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2) ** 2;
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Umbali kutoka pointi hadi mstari (segment) - inatumia makadirio rahisi ya planar
+        // kwa umbali mfupi (kama mita chache hadi kilomita chache) hii ni sahihi vya kutosha
+        function pointToSegmentDistance(px, py, ax, ay, bx, by) {
+            // badilisha lat/lon kuwa mita takribani (local approximation)
+            const latRef = ax;
+            const mPerDegLat = 111320;
+            const mPerDegLon = 111320 * Math.cos(latRef * Math.PI / 180);
+
+            const pxM = px * mPerDegLon, pyM = py * mPerDegLat;
+            const axM = ax * mPerDegLat, ayM = ay * mPerDegLon; // placeholder, fixed below
+            // Sahihisha: tumia (lon, lat) kwa usawa
+            const P = { x: py * mPerDegLon, y: px * mPerDegLat };
+            const A = { x: ay * mPerDegLon, y: ax * mPerDegLat };
+            const B = { x: by * mPerDegLon, y: bx * mPerDegLat };
+
+            const ABx = B.x - A.x, ABy = B.y - A.y;
+            const APx = P.x - A.x, APy = P.y - A.y;
+            const abLenSq = ABx*ABx + ABy*ABy;
+            let t = abLenSq === 0 ? 0 : (APx*ABx + APy*ABy) / abLenSq;
+            t = Math.max(0, Math.min(1, t));
+            const closestX = A.x + ABx * t;
+            const closestY = A.y + ABy * t;
+            const dx = P.x - closestX, dy = P.y - closestY;
+            return Math.sqrt(dx*dx + dy*dy);
+        }
+
+        // Umbali mdogo kabisa kutoka pointi ya sasa hadi njia nzima iliyorekodiwa
+        function nearestDistanceToRoute(lat, lng, routeCoords) {
+            if (routeCoords.length < 2) {
+                if (routeCoords.length === 1) {
+                    return haversineDistance(lat, lng, routeCoords[0][0], routeCoords[0][1]);
+                }
+                return Infinity;
+            }
+            let minDist = Infinity;
+            for (let i = 0; i < routeCoords.length - 1; i++) {
+                const [ax, ay] = routeCoords[i];
+                const [bx, by] = routeCoords[i+1];
+                const d = pointToSegmentDistance(lat, lng, ax, ay, bx, by);
+                if (d < minDist) minDist = d;
+            }
+            return minDist;
+        }
+
+        // ================= HATUA YA 1: KUREKODI NJIA =================
+        document.getElementById('startRecordBtn').addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                toast("Simu/kivinjari chako hakiungi mkono GPS.", "error");
+                return;
+            }
+
+            recordingCoords = [];
+            if (recordingPolyline) { map.removeLayer(recordingPolyline); }
+            recordingPolyline = L.polyline([], { color: '#3b82f6', weight: 5 }).addTo(map);
+
+            setStatus('fa-record-vinyl', 'Inarekodi Njia...', 'Tembea, na mstari utachorwa moja kwa moja unapokwenda.', 'bg-blue-600 text-white animate-pulse');
+
+            recordWatchId = navigator.geolocation.watchPosition((pos) => {
+                const { latitude, longitude } = pos.coords;
+                recordingCoords.push([latitude, longitude]);
+                recordingPolyline.addLatLng([latitude, longitude]);
+
+                if (!liveMarker) {
+                    liveMarker = L.marker([latitude, longitude]).addTo(map);
+                } else {
+                    liveMarker.setLatLng([latitude, longitude]);
+                }
+                map.panTo([latitude, longitude]);
+            }, (err) => {
+                toast("Imeshindikana kupata mahali ulipo: " + explainGeoError(err), "error");
+            }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+
+            document.getElementById('startRecordBtn').disabled = true;
+            document.getElementById('startRecordBtn').className = "bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed";
+            document.getElementById('stopRecordBtn').disabled = false;
+            document.getElementById('stopRecordBtn').className = "bg-red-600 hover:bg-red-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide";
+        });
+
+        document.getElementById('stopRecordBtn').addEventListener('click', () => {
+            if (recordWatchId !== null) {
+                navigator.geolocation.clearWatch(recordWatchId);
+                recordWatchId = null;
+            }
+
+            if (recordingCoords.length < 2) {
+                toast("Njia fupi mno kuhifadhiwa. Tembea zaidi kabla ya kusimamisha.", "error");
+            } else {
+                localStorage.setItem(ROUTE_STORAGE_KEY, JSON.stringify(recordingCoords));
+                toast(`Njia imehifadhiwa! (Pointi ${recordingCoords.length} zimerekodiwa)`, "success");
+
+                L.marker(recordingCoords[0], { title: "Mwanzo" })
+                    .addTo(map).bindPopup("Mwanzo wa Njia").openPopup();
+                L.marker(recordingCoords[recordingCoords.length - 1], { title: "Mwisho" })
+                    .addTo(map).bindPopup("Mwisho wa Njia");
+            }
+
+            setStatus('fa-circle-check', 'Kurekodi Kumesimama', 'Njia yako imehifadhiwa. Sasa unaweza kuionyesha au kuifuatilia.', 'bg-emerald-600 text-white');
+
+            document.getElementById('startRecordBtn').disabled = false;
+            document.getElementById('startRecordBtn').className = "bg-blue-600 hover:bg-blue-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide";
+            document.getElementById('stopRecordBtn').disabled = true;
+            document.getElementById('stopRecordBtn').className = "bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed";
+        });
+
+        // ================= HATUA YA 2: ONYESHA NJIA =================
+        document.getElementById('showRouteBtn').addEventListener('click', () => {
+            const saved = localStorage.getItem(ROUTE_STORAGE_KEY);
+            if (!saved) {
+                toast("Hakuna njia iliyorekodiwa bado. Anza na 'Anza Kurekodi' kwanza.", "error");
+                return;
+            }
+            const coords = JSON.parse(saved);
+
+            if (followRoutePolyline) map.removeLayer(followRoutePolyline);
+            if (followStartMarker) map.removeLayer(followStartMarker);
+            if (followEndMarker) map.removeLayer(followEndMarker);
+
+            followRoutePolyline = L.polyline(coords, { color: '#10b981', weight: 5 }).addTo(map);
+            followStartMarker = L.marker(coords[0]).addTo(map).bindPopup("Mwanzo");
+            followEndMarker = L.marker(coords[coords.length - 1]).addTo(map).bindPopup("Mwisho");
+
+            map.fitBounds(followRoutePolyline.getBounds(), { padding: [40, 40] });
+            toast(`Njia yenye pointi ${coords.length} imeonyeshwa (Kijani = Mwanzo hadi Mwisho)`, "success");
+        });
+
+        // ================= HATUA YA 3: FUATA NJIA + ONYA UKIKOSEA =================
+        document.getElementById('startFollowBtn').addEventListener('click', () => {
+            const saved = localStorage.getItem(ROUTE_STORAGE_KEY);
+            if (!saved) {
+                toast("Hakuna njia iliyorekodiwa. Rekodi njia kwanza (Hatua ya 1).", "error");
+                return;
+            }
+            const routeCoords = JSON.parse(saved);
+            const threshold = parseFloat(document.getElementById('thresholdInput').value) || 30;
+
+            if (!followRoutePolyline) {
+                followRoutePolyline = L.polyline(routeCoords, { color: '#10b981', weight: 5 }).addTo(map);
+                map.fitBounds(followRoutePolyline.getBounds(), { padding: [40, 40] });
+            }
+
+            setStatus('fa-shoe-prints', 'Inafuatilia...', 'Ukijitenga zaidi ya kiwango ulichoweka, utaonywa mara moja.', 'bg-orange-600 text-white animate-pulse');
+
+            followWatchId = navigator.geolocation.watchPosition((pos) => {
+                const { latitude, longitude } = pos.coords;
+
+                if (!followMarker) {
+                    followMarker = L.circleMarker([latitude, longitude], { radius: 8, color: '#f97316', fillColor: '#f97316', fillOpacity: 0.9 }).addTo(map);
+                } else {
+                    followMarker.setLatLng([latitude, longitude]);
+                }
+
+                const dist = nearestDistanceToRoute(latitude, longitude, routeCoords);
+
+                if (dist > threshold) {
+                    followMarker.setStyle({ color: '#ef4444', fillColor: '#ef4444' });
+                    setStatus('fa-triangle-exclamation', 'UMEKOSEA NJIA!', `Uko mita ${Math.round(dist)} kutoka njia sahihi. Rudi kwenye njia ya kijani.`, 'bg-red-600 text-white animate-pulse');
+                    toast(`⚠️ UMEKOSEA NJIA! Uko mita ${Math.round(dist)} mbali na njia sahihi.`, "warning");
+                    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+                } else {
+                    followMarker.setStyle({ color: '#f97316', fillColor: '#f97316' });
+                    setStatus('fa-circle-check', 'Uko Kwenye Njia Sahihi', `Umbali kutoka njia: mita ${Math.round(dist)}.`, 'bg-emerald-600 text-white');
+                }
+            }, (err) => {
+                toast("Imeshindikana kupata mahali ulipo: " + explainGeoError(err), "error");
+            }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+
+            document.getElementById('startFollowBtn').disabled = true;
+            document.getElementById('startFollowBtn').className = "bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed";
+            document.getElementById('stopFollowBtn').disabled = false;
+            document.getElementById('stopFollowBtn').className = "bg-red-600 hover:bg-red-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide";
+        });
+
+        document.getElementById('stopFollowBtn').addEventListener('click', () => {
+            if (followWatchId !== null) {
+                navigator.geolocation.clearWatch(followWatchId);
+                followWatchId = null;
+            }
+            setStatus('fa-circle-info', 'Kufuatilia Kumesimama', 'Bofya "Anza Kufuatilia" tena wakati wowote.', 'bg-slate-800 text-slate-400');
+
+            document.getElementById('startFollowBtn').disabled = false;
+            document.getElementById('startFollowBtn').className = "bg-orange-600 hover:bg-orange-500 text-white font-black text-xs py-3 rounded-xl transition uppercase tracking-wide";
+            document.getElementById('stopFollowBtn').disabled = true;
+            document.getElementById('stopFollowBtn').className = "bg-slate-800 text-slate-500 font-black text-xs py-3 rounded-xl uppercase tracking-wide cursor-not-allowed";
+        });
+
+        // Jaribu kupata mahali ulipo mara moja ili ramani ianze pale ulipo
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                map.setView([pos.coords.latitude, pos.coords.longitude], 16);
+            }, () => {}, { enableHighAccuracy: true });
+        }
+    </script>
+</body>
+</html>
